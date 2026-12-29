@@ -1,0 +1,23 @@
+{
+  "cxxNamespace": ["vioku_reactnativeimagepicker"],
+  "ios": {
+    "iosModuleName": "ViokuReactNativeImagePicker"
+  },
+  "android": {
+    "androidNamespace": ["vioku", "reactnativeimagepicker"],
+    "androidCxxLibName": "vioku_reactnativeimagepicker"
+  },
+  "autolinking": {
+    "ImagePicker": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "ImagePicker"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "ImagePicker"
+      }
+    }
+  },
+  "ignorePaths": ["node_modules"]
+}
