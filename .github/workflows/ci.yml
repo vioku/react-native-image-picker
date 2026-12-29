@@ -146,7 +146,7 @@ jobs:
           readelf -lW "$SO_PATH" | awk '/LOAD/ { found=1; if ($NF != "0x4000") { print "Unaligned LOAD segment: " $0; exit 1 } } END { if (!found) exit 1 }'
 
   build-ios:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     timeout-minutes: 35
 
     env:
