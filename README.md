@@ -1,28 +1,39 @@
 # @vioku/react-native-image-picker
 
-A lightweight native image picker for React Native with Android and iOS support.
+> **Status: Pre-release (in active development).** Native Android/iOS implementations and public JS entry points are being built for the initial release. Do not publish or use in production until `v0.1.0` is released.
 
-## Installation
+Fast, lightweight, modern React Native media picker and image processor for **Android (API 24–36)** & **iOS (15.1+)**, powered by **Nitro Modules** (pure Swift & Kotlin, zero third-party native binary bloat).
 
+## Planned API Preview
 
-```sh
-npm install @vioku/react-native-image-picker react-native-nitro-modules
+```ts
+import {
+  pickImage,
+  pickImages,
+  takePhoto,
+  recordVideo,
+  pickMedia,
+  processImage,
+  clearCache,
+} from '@vioku/react-native-image-picker';
+
+const photo = await pickImage({
+  maxWidth: 1280,
+  quality: 0.85,
+  stripExif: true,
+});
+if (!photo) return; // cancelled
+
+const selfie = await takePhoto({ camera: 'front', saveToPhotos: true });
+const clip = await recordVideo({ maxDuration: 30, videoQuality: 'high' });
+const items = await pickMedia({ limit: 10 });
 ```
 
-> `react-native-nitro-modules` is required as this library relies on [Nitro Modules](https://nitro.margelo.com/).
+## Requirements
 
-
-## Usage
-
-
-```js
-import { multiply } from '@vioku/react-native-image-picker';
-
-// ...
-
-const result = multiply(3, 7);
-```
-
+- React Native New Architecture with `react-native-nitro-modules`
+- Android API 24+ (16KB page-size aligned)
+- iOS 15.1+
 
 ## Contributing
 
@@ -33,7 +44,3 @@ const result = multiply(3, 7);
 ## License
 
 MIT
-
----
-
-Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob)

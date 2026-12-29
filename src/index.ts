@@ -1,4 +1,5 @@
 export {
+  IMAGE_PICKER_ERROR_CODES,
   ImagePickerError,
   isImagePickerError,
   type ImagePickerErrorCode,
@@ -14,6 +15,8 @@ export type {
   ImageOutputFormat,
   ImageProcessOptions,
   MediaAsset,
+  PermissionStatus,
+  PermissionType,
   PickImageOptions,
   PickImagesOptions,
   PickMediaOptions,

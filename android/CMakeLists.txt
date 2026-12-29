@@ -13,6 +13,9 @@ include(${CMAKE_SOURCE_DIR}/../nitrogen/generated/android/vioku_reactnativeimage
 # Set up local includes
 include_directories("src/main/cpp" "../cpp")
 
+# Android 15+ 16KB memory page size alignment
+target_link_options(${PACKAGE_NAME} PRIVATE "-Wl,-z,max-page-size=16384")
+
 find_library(LOG_LIB log)
 
 # Link all libraries together

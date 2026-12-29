@@ -7,6 +7,10 @@ export type VideoQuality = 'low' | 'medium' | 'high';
 
 export type CameraFacing = 'back' | 'front';
 
+/**
+ * Modal presentation style for iOS pickers.
+ * @platform ios
+ */
 export type PresentationStyle =
   | 'currentContext'
   | 'fullScreen'
@@ -16,46 +20,74 @@ export type PresentationStyle =
   | 'overFullScreen'
   | 'overCurrentContext';
 
+/**
+ * OS permission category supported by permission helpers.
+ * - `'camera'`: iOS `AVCaptureDevice(.video)`; Android returns `'granted'` unless `Manifest.permission.CAMERA` is declared in the app manifest.
+ * - `'microphone'`: iOS `AVCaptureDevice(.audio)`; Android `Manifest.permission.RECORD_AUDIO` (returns `'granted'` for system camera intents unless declared).
+ * - `'photoLibrary'`: iOS `PHPhotoLibrary(.readWrite)`; Android returns `'granted'` on API 29+ (Photo Picker needs no permission) and checks `WRITE_EXTERNAL_STORAGE` on API 24–28.
+ */
+export type PermissionType = 'camera' | 'microphone' | 'photoLibrary';
+
+/**
+ * Cross-platform authorization status.
+ * - `'limited'` and `'restricted'` are iOS-specific states and never returned on Android.
+ */
+export type PermissionStatus =
+  'granted' | 'limited' | 'denied' | 'restricted' | 'undetermined';
+
 export interface ImageProcessOptions {
-  /** Maximum output width in pixels. Preserves aspect ratio; never upscales. */
+  /** Maximum output width in pixels (rounded to >= 1 when > 0). Preserves aspect ratio; never upscales. */
   maxWidth?: number;
-  /** Maximum output height in pixels. Preserves aspect ratio; never upscales. */
+  /** Maximum output height in pixels (rounded to >= 1 when > 0). Preserves aspect ratio; never upscales. */
   maxHeight?: number;
-  /** Compression quality from 0 to 1 (used for JPEG/WebP). Default: 1. */
+  /**
+   * Compression quality from `0` to `1` for lossy outputs (JPEG, WebP, HEIC)
+   * and automatic HEIC→JPEG conversion. When omitted, untouched images skip
+   * re-encoding and automatic HEIC→JPEG conversion defaults to `0.92`.
+   */
   quality?: number;
-  /** Target output image format. Default: `'preserve'`. */
+  /**
+   * Target output image format. Default: `'preserve'`.
+   * - `'jpeg'` & `'png'`: supported on iOS and Android.
+   * - `'webp'`: Android native encoder only (`UNSUPPORTED_MEDIA` on iOS).
+   * - `'heic'`: iOS native encoder only (`UNSUPPORTED_MEDIA` on Android).
+   */
   format?: ImageOutputFormat;
-  /** Strip EXIF/GPS metadata for privacy. Default: `true` when transforming. */
+  /** Strip EXIF/GPS metadata for privacy. Default: `false`. */
   stripExif?: boolean;
-  /** Include base64-encoded image string in the returned asset. Default: `false`. */
+  /** Include base64-encoded image string (mutually exclusive with `bytes`). Default: `false`. */
   base64?: boolean;
-  /** Include zero-copy binary `ArrayBuffer` payload via Nitro. Default: `false`. */
+  /** Include zero-copy binary `ArrayBuffer` payload via Nitro (mutually exclusive with `base64`). Default: `false`. */
   bytes?: boolean;
   /** Include a compact Base64 ThumbHash (~25 bytes) for instant blur placeholders. Default: `false`. */
   thumbHash?: boolean;
   /** Include lowercase hex SHA-256 checksum of the final file. Default: `false`. */
   sha256?: boolean;
-  /** Conversion quality (0..1) when converting HEIC/HEIF to JPEG. Default: `0.92`. */
-  heicQuality?: number;
-  /** Keep HEIC/HEIF untouched when no resize/format conversion is requested. Default: `false`. */
+  /** Keep HEIC/HEIF untouched when no resize/format/quality/stripExif transform is requested. Default: `false`. */
   preserveHeic?: boolean;
 }
 
 export interface CommonPickerOptions {
   /** Include platform metadata (`timestamp`, `id`). May request Photos access on iOS. Default: `false`. */
   extra?: boolean;
-  /** Modal presentation style on iOS. Default: `'pageSheet'`. */
+  /**
+   * Modal presentation style on iOS. Default: `'pageSheet'`.
+   * @platform ios
+   */
   presentationStyle?: PresentationStyle;
 }
 
 export interface PickImageOptions
   extends CommonPickerOptions, ImageProcessOptions {
-  /** Restrict allowed MIME types on Android (e.g. `['image/jpeg', 'image/png']`). */
+  /**
+   * Restrict allowed MIME types (e.g. `['image/jpeg', 'image/png']`). Ignored on iOS.
+   * @platform android
+   */
   mimeTypes?: string[];
 }
 
 export interface PickImagesOptions extends PickImageOptions {
-  /** Maximum number of images to pick. `0` means unlimited. Default: `0`. */
+  /** Maximum number of images to pick (`0` = unlimited, max `1000`). Default: `0`. */
   limit?: number;
 }
 
@@ -65,37 +97,57 @@ export interface TakePhotoOptions
   camera?: CameraFacing;
   /** Save the captured photo to the device's public Photos library. Default: `false`. */
   saveToPhotos?: boolean;
-  /** Force a specific camera app package name on Android. */
+  /**
+   * Force a specific camera app package name (e.g. `'com.google.android.GoogleCamera'`).
+   * @platform android
+   */
   androidCameraPackage?: string;
 }
 
 export interface PickVideoOptions extends CommonPickerOptions {
-  /** Remux non-MP4 videos to MP4 on iOS (hardware passthrough). Default: `false`. */
+  /**
+   * Remux non-MP4 videos to MP4 using hardware passthrough.
+   * @platform ios
+   */
   formatAsMp4?: boolean;
-  /** Restrict allowed MIME types on Android (e.g. `['video/mp4']`). */
+  /**
+   * Restrict allowed MIME types (e.g. `['video/mp4']`). Ignored on iOS.
+   * @platform android
+   */
   mimeTypes?: string[];
 }
 
 export interface PickVideosOptions extends PickVideoOptions {
-  /** Maximum number of videos to pick. `0` means unlimited. Default: `0`. */
+  /** Maximum number of videos to pick (`0` = unlimited, max `1000`). Default: `0`. */
   limit?: number;
 }
 
 export interface RecordVideoOptions extends CommonPickerOptions {
   /** Which camera to open. Default: `'back'`. */
   camera?: CameraFacing;
-  /** Recording quality preset. Default: `'high'`. */
-  quality?: VideoQuality;
+  /** Video recording quality preset. Default: `'high'`. */
+  videoQuality?: VideoQuality;
   /** Maximum recording duration in seconds. `0` means no limit. */
   maxDuration?: number;
   /** Save the recorded video to the device's public Photos library. Default: `false`. */
   saveToPhotos?: boolean;
-  /** Remux non-MP4 videos to MP4 on iOS (hardware passthrough). Default: `false`. */
+  /**
+   * Remux non-MP4 videos to MP4 using hardware passthrough.
+   * @platform ios
+   */
   formatAsMp4?: boolean;
+  /**
+   * Force a specific camera app package name.
+   * @platform android
+   */
+  androidCameraPackage?: string;
 }
 
 export interface PickMediaOptions extends PickImagesOptions {
-  /** Remux non-MP4 videos to MP4 on iOS (hardware passthrough). Default: `false`. */
+  /**
+   * Remux non-MP4 videos to MP4 using hardware passthrough.
+   * @platform ios
+   */
   formatAsMp4?: boolean;
 }
 
@@ -104,7 +156,7 @@ export interface BaseAsset {
   uri: string;
   /** File name with extension. */
   fileName: string;
-  /** Detected MIME type (e.g. `image/webp`, `video/mp4`). */
+  /** Detected MIME type (e.g. `image/jpeg`, `video/mp4`). */
   mimeType: string;
   /** File size in bytes. */
   fileSize: number;
@@ -112,11 +164,14 @@ export interface BaseAsset {
   width: number;
   /** Orientation-corrected pixel height. */
   height: number;
-  /** Original content file path on Android when available. */
+  /**
+   * Original content file path when available.
+   * @platform android
+   */
   originalPath?: string;
-  /** UTC ISO-8601 timestamp when `extra: true` or EXIF DateTime is present. */
+  /** UTC ISO-8601 creation timestamp. Only populated when `extra: true`. */
   timestamp?: string;
-  /** Platform asset identifier when `extra: true`. */
+  /** Platform asset identifier. Only populated when `extra: true`. */
   id?: string;
 }
 
@@ -124,7 +179,7 @@ export interface ImageAsset extends BaseAsset {
   readonly kind: 'image';
   /** Base64 string (without data URI prefix) when `base64: true`. */
   base64?: string;
-  /** Zero-copy binary buffer when `bytes: true`. */
+  /** Binary buffer when `bytes: true` (backed by Nitro `ArrayBuffer`). */
   bytes?: ArrayBuffer;
   /** Compact Base64 ThumbHash when `thumbHash: true`. */
   thumbHash?: string;
@@ -153,15 +208,8 @@ export interface ImageInfo {
   timestamp?: string;
 }
 
-export interface ProcessedImage {
-  uri: string;
-  fileName: string;
-  mimeType: string;
-  fileSize: number;
-  width: number;
-  height: number;
-  base64?: string;
-  bytes?: ArrayBuffer;
-  thumbHash?: string;
-  sha256?: string;
-}
+export type ProcessedImage = Pick<
+  BaseAsset,
+  'uri' | 'fileName' | 'mimeType' | 'fileSize' | 'width' | 'height'
+> &
+  Pick<ImageAsset, 'base64' | 'bytes' | 'thumbHash' | 'sha256'>;
