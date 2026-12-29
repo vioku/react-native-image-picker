@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -86,10 +85,11 @@ internal object CameraHelper {
   }
 
   private fun applyFrontCameraHints(intent: Intent) {
-    intent.putExtra("android.intent.extras.CAMERA_FACING", CameraCharacteristics.LENS_FACING_FRONT)
-    intent.putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+    // Legacy Camera.CameraInfo.CAMERA_FACING_FRONT == 1 (best-effort OEM hint).
+    intent.putExtra("android.intent.extras.CAMERA_FACING", 1)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       intent.putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
     }
+    intent.putExtra("com.google.assistant.extra.USE_FRONT_CAMERA", true)
   }
 }

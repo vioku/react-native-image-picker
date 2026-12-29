@@ -28,6 +28,7 @@ export default defineConfig([
       'node_modules/',
       'lib/',
       'coverage/',
+      '**/build/',
       'example/dist/',
       'nitrogen/',
     ],

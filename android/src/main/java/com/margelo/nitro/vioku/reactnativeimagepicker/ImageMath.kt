@@ -175,12 +175,19 @@ internal object ImageMath {
     return orientation == 5 || orientation == 6 || orientation == 7 || orientation == 8
   }
 
-  fun parseExifTimestampToIsoUtc(rawDateTime: String?): String? {
+  /**
+   * Parses a naive EXIF wall-clock timestamp (`yyyy:MM:dd HH:mm:ss`) in the given
+   * [sourceTimeZone] (defaults to device local timezone) and formats it as UTC ISO-8601.
+   */
+  fun parseExifTimestampToIsoUtc(
+    rawDateTime: String?,
+    sourceTimeZone: TimeZone = TimeZone.getDefault(),
+  ): String? {
     val trimmed = rawDateTime?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
     return try {
       val parser = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
+        timeZone = sourceTimeZone
         isLenient = false
       }
       val parsed = parser.parse(trimmed) ?: return null
@@ -190,18 +197,30 @@ internal object ImageMath {
     }
   }
 
+  /**
+   * Parses MediaMetadataRetriever `METADATA_KEY_DATE` values while preserving explicit
+   * UTC (`Z`) or numeric timezone offsets (`+0700`, `+07:00`, `-0500`).
+   */
   fun parseMediaRetrieverDateToIsoUtc(rawDate: String?): String? {
     val trimmed = rawDate?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
-    val normalized = trimmed.substringBefore('.')
-    val patterns = listOf("yyyyMMdd'T'HHmmss", "yyyy-MM-dd'T'HH:mm:ss")
+
+    // Strip fractional seconds (e.g. ".000") while preserving any trailing Z or +/-offset.
+    val withoutFraction = trimmed.replace(Regex("\\.\\d+(?=(Z|[+-]\\d{2}:?\\d{2})?$)"), "")
+    val patterns = listOf(
+      "yyyyMMdd'T'HHmmssX",
+      "yyyy-MM-dd'T'HH:mm:ssX",
+      "yyyyMMdd'T'HHmmss",
+      "yyyy-MM-dd'T'HH:mm:ss",
+    )
+
     for (pattern in patterns) {
       try {
         val parser = SimpleDateFormat(pattern, Locale.US).apply {
           timeZone = TimeZone.getTimeZone("UTC")
           isLenient = false
         }
-        val parsed = parser.parse(normalized)
+        val parsed = parser.parse(withoutFraction)
         if (parsed != null) {
           return formatIsoUtc(parsed.time)
         }

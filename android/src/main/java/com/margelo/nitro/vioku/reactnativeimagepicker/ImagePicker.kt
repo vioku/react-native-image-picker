@@ -20,6 +20,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
@@ -31,33 +32,35 @@ class ImagePicker : HybridImagePickerSpec() {
   private val processingDispatcher = Dispatchers.IO.limitedParallelism(2)
   private val workerScope = CoroutineScope(SupervisorJob() + processingDispatcher)
 
-  private val isPickerBusy = AtomicBoolean(false)
-  private val nextRequestCode = AtomicInteger(13_100)
-
   override fun pickMedia(options: NativePickOptions): Promise<NativePickResult> {
     return Promise.async(workerScope) {
       val context = requireReactContext()
       val activity = requireCurrentActivity(context)
 
       acquirePickerLock()
-      val activityResult = try {
+      try {
         val intent = GalleryHelper.createPickerIntent(context, options)
-        launchActivityForResult(context, activity, intent, ErrorCodes.UNSUPPORTED_MEDIA)
+        val activityResult = launchActivityForResult(
+          context,
+          activity,
+          intent,
+          ErrorCodes.UNSUPPORTED_MEDIA,
+        )
+
+        if (activityResult.resultCode != Activity.RESULT_OK) {
+          return@async NativePickResult(cancelled = true, assets = emptyArray())
+        }
+
+        val uris = GalleryHelper.collectUris(activityResult.data)
+        if (uris.isEmpty()) {
+          return@async NativePickResult(cancelled = true, assets = emptyArray())
+        }
+
+        val assets = processPickedUris(context, uris, options)
+        NativePickResult(cancelled = false, assets = assets.toTypedArray())
       } finally {
         releasePickerLock()
       }
-
-      if (activityResult.resultCode != Activity.RESULT_OK) {
-        return@async NativePickResult(cancelled = true, assets = emptyArray())
-      }
-
-      val uris = GalleryHelper.collectUris(activityResult.data)
-      if (uris.isEmpty()) {
-        return@async NativePickResult(cancelled = true, assets = emptyArray())
-      }
-
-      val assets = processPickedUris(context, uris, options)
-      NativePickResult(cancelled = false, assets = assets.toTypedArray())
     }
   }
 
@@ -68,64 +71,77 @@ class ImagePicker : HybridImagePickerSpec() {
 
       acquirePickerLock()
       var launchPlan: CameraLaunchPlan? = null
-      val activityResult = try {
+      var processedOutputFile: File? = null
+      try {
         val plan = CameraHelper.prepareCapture(context, activity, options)
         launchPlan = plan
-        launchActivityForResult(context, activity, plan.intent, ErrorCodes.CAMERA_UNAVAILABLE)
+        val activityResult = launchActivityForResult(
+          context,
+          activity,
+          plan.intent,
+          ErrorCodes.CAMERA_UNAVAILABLE,
+        )
+
+        if (activityResult.resultCode != Activity.RESULT_OK) {
+          plan.outputFile.delete()
+          return@async NativePickResult(cancelled = true, assets = emptyArray())
+        }
+
+        if (!plan.outputFile.exists() || plan.outputFile.length() == 0L) {
+          plan.outputFile.delete()
+          throw pickerError(ErrorCodes.FILE_NOT_FOUND, "Captured media file is missing or empty.")
+        }
+
+        val asset = if (plan.isVideo) {
+          val videoAsset = VideoHelper.extractVideoAsset(
+            file = plan.outputFile,
+            originalPath = plan.outputFile.absolutePath,
+            extra = options.extra,
+            displayName = plan.outputFile.name,
+          )
+          processedOutputFile = Uri.parse(videoAsset.uri).path?.let { File(it) }
+          if (options.saveToPhotos) {
+            MediaStorageHelper.saveToPublicPhotos(
+              context = context,
+              file = plan.outputFile,
+              mimeType = videoAsset.mimeType,
+              isVideo = true,
+            )
+          }
+          videoAsset
+        } else {
+          val processed = ImageProcessor.processFile(
+            context = context,
+            sourceFile = plan.outputFile,
+            options = options.process,
+            extra = options.extra,
+            originalPath = plan.outputFile.absolutePath,
+            displayName = plan.outputFile.name,
+            deleteSourceIfReplaced = true,
+          )
+          processedOutputFile = Uri.parse(processed.uri).path?.let { File(it) }
+          if (options.saveToPhotos) {
+            val finalPath = Uri.parse(processed.uri).path
+            if (finalPath != null) {
+              MediaStorageHelper.saveToPublicPhotos(
+                context = context,
+                file = File(finalPath),
+                mimeType = processed.mimeType,
+                isVideo = false,
+              )
+            }
+          }
+          processed
+        }
+
+        NativePickResult(cancelled = false, assets = arrayOf(asset))
       } catch (e: Throwable) {
         launchPlan?.outputFile?.delete()
+        processedOutputFile?.delete()
         throw e
       } finally {
         releasePickerLock()
       }
-
-      val plan = launchPlan
-
-      if (activityResult.resultCode != Activity.RESULT_OK) {
-        plan.outputFile.delete()
-        return@async NativePickResult(cancelled = true, assets = emptyArray())
-      }
-
-      if (!plan.outputFile.exists() || plan.outputFile.length() == 0L) {
-        plan.outputFile.delete()
-        throw pickerError(ErrorCodes.FILE_NOT_FOUND, "Captured media file is missing or empty.")
-      }
-
-      val asset = if (plan.isVideo) {
-        if (options.saveToPhotos) {
-          MediaStorageHelper.saveToPublicPhotos(context, plan.outputFile, "video/mp4", isVideo = true)
-        }
-        VideoHelper.extractVideoAsset(
-          file = plan.outputFile,
-          originalPath = plan.outputFile.absolutePath,
-          extra = options.extra,
-          displayName = plan.outputFile.name,
-        )
-      } else {
-        val processed = ImageProcessor.processFile(
-          context = context,
-          sourceFile = plan.outputFile,
-          options = options.process,
-          extra = options.extra,
-          originalPath = plan.outputFile.absolutePath,
-          displayName = plan.outputFile.name,
-          deleteSourceIfReplaced = true,
-        )
-        if (options.saveToPhotos) {
-          val finalPath = Uri.parse(processed.uri).path
-          if (finalPath != null) {
-            MediaStorageHelper.saveToPublicPhotos(
-              context = context,
-              file = File(finalPath),
-              mimeType = processed.mimeType,
-              isVideo = false,
-            )
-          }
-        }
-        processed
-      }
-
-      NativePickResult(cancelled = false, assets = arrayOf(asset))
     }
   }
 
@@ -187,18 +203,31 @@ class ImagePicker : HybridImagePickerSpec() {
     context: ReactApplicationContext,
     uris: List<Uri>,
     options: NativePickOptions,
-  ): List<NativeAsset> = coroutineScope {
-    uris.map { uri ->
-      async(processingDispatcher) {
-        processSinglePickedUri(context, uri, options)
+  ): List<NativeAsset> {
+    val createdFiles = Collections.synchronizedList(mutableListOf<File>())
+    return try {
+      coroutineScope {
+        uris.map { uri ->
+          async(processingDispatcher) {
+            processSinglePickedUri(context, uri, options, createdFiles)
+          }
+        }.awaitAll()
       }
-    }.awaitAll()
+    } catch (e: Throwable) {
+      synchronized(createdFiles) {
+        for (file in createdFiles) {
+          file.delete()
+        }
+      }
+      throw e
+    }
   }
 
   private fun processSinglePickedUri(
     context: ReactApplicationContext,
     uri: Uri,
     options: NativePickOptions,
+    createdFiles: MutableList<File>,
   ): NativeAsset {
     val mimeType = context.contentResolver.getType(uri).orEmpty()
     val displayName = MediaStorageHelper.resolveDisplayName(context, uri)
@@ -209,6 +238,7 @@ class ImagePicker : HybridImagePickerSpec() {
 
     if (isVideo) {
       val tempVideo = MediaStorageHelper.copyUriToTempFile(context, uri, fallbackExtension = "mp4")
+      createdFiles.add(tempVideo)
       return VideoHelper.extractVideoAsset(
         file = tempVideo,
         originalPath = originalPath,
@@ -218,6 +248,7 @@ class ImagePicker : HybridImagePickerSpec() {
     }
 
     val tempImage = MediaStorageHelper.copyUriToTempFile(context, uri, fallbackExtension = "jpg")
+    createdFiles.add(tempImage)
     val detected = ImageMath.detectFormatFromHeader(MediaStorageHelper.readLeadingBytes(tempImage))
     if (detected == DetectedImageFormat.UNKNOWN && !mimeType.startsWith("image/")) {
       tempImage.delete()
@@ -227,7 +258,7 @@ class ImagePicker : HybridImagePickerSpec() {
       )
     }
 
-    return ImageProcessor.processFile(
+    val asset = ImageProcessor.processFile(
       context = context,
       sourceFile = tempImage,
       options = options.process,
@@ -236,6 +267,13 @@ class ImagePicker : HybridImagePickerSpec() {
       displayName = displayName,
       deleteSourceIfReplaced = true,
     )
+    Uri.parse(asset.uri).path?.let { createdFiles.add(File(it)) }
+    return asset
+  }
+
+  companion object {
+    private val isPickerBusy = AtomicBoolean(false)
+    private val nextRequestCode = AtomicInteger(13_100)
   }
 
   private fun acquirePickerLock() {

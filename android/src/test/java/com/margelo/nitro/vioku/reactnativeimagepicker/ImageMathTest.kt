@@ -91,16 +91,36 @@ class ImageMathTest {
     assertTrue(ImageMath.isExifRotated90Or270(6))
     assertTrue(ImageMath.isExifRotated90Or270(8))
 
+    val utcPlus7 = java.util.TimeZone.getTimeZone("GMT+07:00")
     assertEquals(
-      "2026-12-29T10:15:30.000Z",
-      ImageMath.parseExifTimestampToIsoUtc("2026:12:29 10:15:30"),
+      "2026-12-29T03:15:30.000Z",
+      ImageMath.parseExifTimestampToIsoUtc("2026:12:29 10:15:30", utcPlus7),
     )
-    assertNull(ImageMath.parseExifTimestampToIsoUtc("invalid"))
+    assertNull(ImageMath.parseExifTimestampToIsoUtc("invalid", utcPlus7))
 
     assertEquals(
       "2026-12-29T10:15:30.000Z",
       ImageMath.parseMediaRetrieverDateToIsoUtc("20261229T101530.000Z"),
     )
+    assertEquals(
+      "2026-12-29T03:15:30.000Z",
+      ImageMath.parseMediaRetrieverDateToIsoUtc("20261229T101530.000+0700"),
+    )
     assertNull(ImageMath.parseMediaRetrieverDateToIsoUtc(""))
+  }
+
+  @Test
+  fun jpegMetadataStripper_removesApp1AndApp13WhilePreservingJfifAndScanData() {
+    // Minimal synthetic JPEG: SOI + APP0 (JFIF) + APP1 (EXIF/GPS) + APP13 (IPTC) + SOS + scan + EOI
+    val app0 = byteArrayOf(0xFF.toByte(), 0xE0.toByte(), 0x00, 0x06, 0x4A, 0x46, 0x49, 0x46)
+    val app1 = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0x00, 0x06, 0x45, 0x78, 0x69, 0x66)
+    val app13 = byteArrayOf(0xFF.toByte(), 0xED.toByte(), 0x00, 0x04, 0x49, 0x50)
+    val sosAndBody = byteArrayOf(0xFF.toByte(), 0xDA.toByte(), 0x01, 0x02, 0x03, 0xFF.toByte(), 0xD9.toByte())
+    val input = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + app0 + app1 + app13 + sosAndBody
+
+    val out = java.io.ByteArrayOutputStream()
+    assertTrue(JpegMetadataStripper.stripStream(java.io.ByteArrayInputStream(input), out))
+    val expected = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + app0 + sosAndBody
+    org.junit.Assert.assertArrayEquals(expected, out.toByteArray())
   }
 }

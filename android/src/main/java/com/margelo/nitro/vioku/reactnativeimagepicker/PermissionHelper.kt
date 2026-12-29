@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 internal object PermissionHelper {
+  private const val PREFS_NAME = "vioku_imagepicker_permissions"
   private val nextRequestCode = AtomicInteger(42_100)
 
   fun getStatus(context: ReactApplicationContext, permission: PermissionType): PermissionStatus {
@@ -31,9 +32,10 @@ internal object PermissionHelper {
     }
 
     val activity = context.currentActivity
-    if (activity != null &&
+    val shouldShowRationale = activity != null &&
       ActivityCompat.shouldShowRequestPermissionRationale(activity, manifestPermission)
-    ) {
+
+    if (shouldShowRationale || wasRequestedBefore(context, manifestPermission)) {
       return PermissionStatus.DENIED
     }
 
@@ -84,6 +86,7 @@ internal object PermissionHelper {
 
       activity.runOnUiThread {
         try {
+          markRequested(context, manifestPermission)
           permissionActivity.requestPermissions(
             arrayOf(manifestPermission),
             requestCode,
@@ -142,6 +145,18 @@ internal object PermissionHelper {
       activity,
       Manifest.permission.WRITE_EXTERNAL_STORAGE,
     ) == PackageManager.PERMISSION_GRANTED
+  }
+
+  private fun wasRequestedBefore(context: Context, manifestPermission: String): Boolean {
+    return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getBoolean(manifestPermission, false)
+  }
+
+  private fun markRequested(context: Context, manifestPermission: String) {
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putBoolean(manifestPermission, true)
+      .apply()
   }
 
   /**

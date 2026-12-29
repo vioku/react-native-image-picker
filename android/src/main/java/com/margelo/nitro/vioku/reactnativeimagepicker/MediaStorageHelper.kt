@@ -7,14 +7,18 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.util.Base64OutputStream
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.margelo.nitro.core.ArrayBuffer
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -119,7 +123,13 @@ internal object MediaStorageHelper {
     }
   }
 
-  fun saveToPublicPhotos(context: Context, file: File, mimeType: String, isVideo: Boolean) {
+  fun saveToPublicPhotos(
+    context: Context,
+    file: File,
+    mimeType: String,
+    isVideo: Boolean,
+    displayName: String? = null,
+  ) {
     val resolver = context.contentResolver
     val collection = if (isVideo) {
       MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -127,8 +137,11 @@ internal object MediaStorageHelper {
       MediaStore.Images.Media.EXTERNAL_CONTENT_URI
     }
 
+    val finalDisplayName = displayName?.takeIf { it.isNotBlank() && !it.startsWith(TEMP_FILE_PREFIX) }
+      ?: buildPublicDisplayName(isVideo, file.extension.ifEmpty { if (isVideo) "mp4" else "jpg" })
+
     val values = ContentValues().apply {
-      put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+      put(MediaStore.MediaColumns.DISPLAY_NAME, finalDisplayName)
       put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -189,8 +202,25 @@ internal object MediaStorageHelper {
   }
 
   fun readFileToBase64(file: File): String {
-    val bytes = file.readBytes()
-    return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    val estimatedSize = ((file.length() * 4L) / 3L + 16L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val byteOut = ByteArrayOutputStream(estimatedSize)
+    Base64OutputStream(byteOut, Base64.NO_WRAP).use { b64Out ->
+      FileInputStream(file).use { input ->
+        val buffer = ByteArray(IO_BUFFER_SIZE)
+        while (true) {
+          val read = input.read(buffer)
+          if (read == -1) break
+          b64Out.write(buffer, 0, read)
+        }
+      }
+    }
+    return byteOut.toString(Charsets.US_ASCII.name())
+  }
+
+  private fun buildPublicDisplayName(isVideo: Boolean, extension: String): String {
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val prefix = if (isVideo) "VID" else "IMG"
+    return "${prefix}_$stamp.$extension"
   }
 
   fun computeSha256Hex(file: File): String {

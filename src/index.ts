@@ -5,6 +5,21 @@ export {
   type ImagePickerErrorCode,
 } from './errors';
 
+export {
+  getPermissionStatus,
+  openSettings,
+  pickImage,
+  pickImages,
+  pickMedia,
+  pickVideo,
+  pickVideos,
+  recordVideo,
+  requestPermission,
+  takePhoto,
+} from './picker';
+
+export { clearCache, inspectImage, processImage } from './processor';
+
 export type {
   BaseAsset,
   CameraFacing,

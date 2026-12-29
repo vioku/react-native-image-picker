@@ -70,7 +70,7 @@ internal object ImageProcessor {
     val info = inspectFile(sourceFile)
     val srcW = info.width.toInt()
     val srcH = info.height.toInt()
-    val targetFormat = resolveTargetFormat(info.format, options)
+    val orientation = info.orientation.toInt()
     val (targetW, targetH) = ImageMath.computeTargetDimensions(
       srcWidth = srcW,
       srcHeight = srcH,
@@ -79,29 +79,56 @@ internal object ImageProcessor {
     )
 
     val needsResize = srcW > 0 && srcH > 0 && (targetW != srcW || targetH != srcH)
-    val needsFormatChange = targetFormat != info.format
+    val initialTargetFormat = resolveTargetFormat(info.format, options, willReencode = false)
+    val needsFormatChange = initialTargetFormat != info.format
     val needsQualityReencode = options.quality != null &&
-      (targetFormat == DetectedImageFormat.JPEG || targetFormat == DetectedImageFormat.WEBP)
-    val needsExifStrip = options.stripExif && info.hasExif
+      (initialTargetFormat == DetectedImageFormat.JPEG ||
+        initialTargetFormat == DetectedImageFormat.WEBP ||
+        initialTargetFormat == DetectedImageFormat.HEIC)
+    // Fail-closed privacy: when stripExif is requested, ALWAYS strip regardless of heuristic hasExif.
+    val needsExifStrip = options.stripExif
     val isGifPassthrough = info.format == DetectedImageFormat.GIF &&
       !needsResize && !needsFormatChange && !needsExifStrip
-    val needsReencode = !isGifPassthrough &&
-      (needsResize || needsFormatChange || needsQualityReencode || needsExifStrip)
+    val canLosslessStripJpeg = needsExifStrip &&
+      !needsResize &&
+      !needsFormatChange &&
+      !needsQualityReencode &&
+      info.format == DetectedImageFormat.JPEG &&
+      orientation == ExifInterface.ORIENTATION_NORMAL
 
     var finalFile = sourceFile
     var finalW = srcW
     var finalH = srcH
     var finalFormat = info.format
     var thumbHashStr: String? = null
+    var handledLosslessly = false
+
+    if (canLosslessStripJpeg) {
+      val outFile = MediaStorageHelper.createTempFile(context, "jpg")
+      if (JpegMetadataStripper.stripToFile(sourceFile, outFile)) {
+        finalFile = outFile
+        finalFormat = DetectedImageFormat.JPEG
+        handledLosslessly = true
+        if (deleteSourceIfReplaced && sourceFile != finalFile) {
+          sourceFile.delete()
+        }
+      } else {
+        outFile.delete()
+      }
+    }
+
+    val needsReencode = !handledLosslessly && !isGifPassthrough &&
+      (needsResize || needsFormatChange || needsQualityReencode || needsExifStrip)
 
     if (needsReencode) {
+      val targetFormat = resolveTargetFormat(info.format, options, willReencode = true)
       val bitmap = decodeOrientedBitmap(
         file = sourceFile,
         srcW = srcW,
         srcH = srcH,
         targetW = if (targetW > 0) targetW else srcW,
         targetH = if (targetH > 0) targetH else srcH,
-        orientation = info.orientation.toInt(),
+        orientation = orientation,
       )
       try {
         finalW = bitmap.width
@@ -139,7 +166,7 @@ internal object ImageProcessor {
         sourceFile.delete()
       }
     } else if (options.thumbHash) {
-      thumbHashStr = computeThumbHashFromFile(sourceFile, srcW, srcH, info.orientation.toInt())
+      thumbHashStr = computeThumbHashFromFile(finalFile, finalW, finalH, orientation)
     }
 
     val finalMimeType = ImageMath.mimeTypeForFormat(finalFormat)
@@ -172,6 +199,7 @@ internal object ImageProcessor {
   private fun resolveTargetFormat(
     sourceFormat: DetectedImageFormat,
     options: NativeImageProcessOptions,
+    willReencode: Boolean,
   ): DetectedImageFormat {
     return when (options.format) {
       ImageOutputFormat.JPEG -> DetectedImageFormat.JPEG
@@ -179,8 +207,12 @@ internal object ImageProcessor {
       ImageOutputFormat.WEBP -> DetectedImageFormat.WEBP
       ImageOutputFormat.HEIC -> DetectedImageFormat.HEIC
       ImageOutputFormat.PRESERVE -> {
-        if (sourceFormat == DetectedImageFormat.HEIC && !options.preserveHeic) {
+        if (sourceFormat == DetectedImageFormat.HEIC && (!options.preserveHeic || willReencode)) {
+          // Android has no native HEIC encoder; when re-encoding is required, emit JPEG so mime/ext match bytes.
           DetectedImageFormat.JPEG
+        } else if (sourceFormat == DetectedImageFormat.GIF && willReencode) {
+          // Android Bitmap.compress has no GIF encoder; encode as PNG so mime/ext match bytes and alpha is preserved.
+          DetectedImageFormat.PNG
         } else if (sourceFormat == DetectedImageFormat.UNKNOWN || sourceFormat == DetectedImageFormat.AVIF) {
           DetectedImageFormat.JPEG
         } else {

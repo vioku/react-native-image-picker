@@ -43,36 +43,60 @@ final class CameraPresenter: NSObject, UIImagePickerControllerDelegate, UINaviga
       return NativePickResult(cancelled: true, assets: [])
 
     case .photo(let tempURL):
-      let asset = try await Task.detached(priority: .userInitiated) {
-        try ImageProcessor.processFile(
+      let asset: NativeAsset
+      do {
+        asset = try await Task.detached(priority: .userInitiated) {
+          try ImageProcessor.processFile(
+            at: tempURL,
+            options: options.process,
+            extra: options.extra,
+            displayName: tempURL.lastPathComponent,
+            assetId: nil,
+            creationDate: Date(),
+            deleteSourceIfReplaced: true
+          )
+        }.value
+      } catch {
+        try? FileManager.default.removeItem(at: tempURL)
+        throw error
+      }
+
+      if options.saveToPhotos, let finalURL = URL(string: asset.uri) {
+        do {
+          try await MediaFileHelper.saveToPhotos(fileURL: finalURL, isVideo: false)
+        } catch {
+          try? FileManager.default.removeItem(at: tempURL)
+          try? FileManager.default.removeItem(at: finalURL)
+          throw error
+        }
+      }
+      return NativePickResult(cancelled: false, assets: [asset])
+
+    case .video(let tempURL):
+      let asset: NativeAsset
+      do {
+        asset = try await VideoProcessor.extractVideoAsset(
           at: tempURL,
-          options: options.process,
+          formatAsMp4: options.formatAsMp4,
           extra: options.extra,
           displayName: tempURL.lastPathComponent,
           assetId: nil,
           creationDate: Date(),
           deleteSourceIfReplaced: true
         )
-      }.value
-
-      if options.saveToPhotos, let finalURL = URL(string: asset.uri) {
-        try await MediaFileHelper.saveToPhotos(fileURL: finalURL, isVideo: false)
+      } catch {
+        try? FileManager.default.removeItem(at: tempURL)
+        throw error
       }
-      return NativePickResult(cancelled: false, assets: [asset])
-
-    case .video(let tempURL):
-      let asset = try await VideoProcessor.extractVideoAsset(
-        at: tempURL,
-        formatAsMp4: options.formatAsMp4,
-        extra: options.extra,
-        displayName: tempURL.lastPathComponent,
-        assetId: nil,
-        creationDate: Date(),
-        deleteSourceIfReplaced: true
-      )
 
       if options.saveToPhotos, let finalURL = URL(string: asset.uri) {
-        try await MediaFileHelper.saveToPhotos(fileURL: finalURL, isVideo: true)
+        do {
+          try await MediaFileHelper.saveToPhotos(fileURL: finalURL, isVideo: true)
+        } catch {
+          try? FileManager.default.removeItem(at: tempURL)
+          try? FileManager.default.removeItem(at: finalURL)
+          throw error
+        }
       }
       return NativePickResult(cancelled: false, assets: [asset])
     }

@@ -44,6 +44,11 @@ export interface ImageProcessOptions {
    * Compression quality from `0` to `1` for lossy outputs (JPEG, WebP, HEIC)
    * and automatic HEIC→JPEG conversion. When omitted, untouched images skip
    * re-encoding and automatic HEIC→JPEG conversion defaults to `0.92`.
+   *
+   * Note: Re-encoding with `quality` alone (without `maxWidth`/`maxHeight`) decodes
+   * at full source resolution; pair with `maxWidth` or `maxHeight` on very large photos
+   * to benefit from subsampled low-memory decode. Transforming an animated GIF produces
+   * a static image.
    */
   quality?: number;
   /**
@@ -93,9 +98,15 @@ export interface PickImagesOptions extends PickImageOptions {
 
 export interface TakePhotoOptions
   extends CommonPickerOptions, ImageProcessOptions {
-  /** Which camera to open. Default: `'back'`. */
+  /**
+   * Which camera to open. Default: `'back'`.
+   * Note: On Android, requesting `'front'` is a best-effort hint to the system/OEM camera app.
+   */
   camera?: CameraFacing;
-  /** Save the captured photo to the device's public Photos library. Default: `false`. */
+  /**
+   * Save the captured photo to the device's public Photos library. Default: `false`.
+   * If saving to Photos fails, the promise rejects and the captured asset is not returned.
+   */
   saveToPhotos?: boolean;
   /**
    * Force a specific camera app package name (e.g. `'com.google.android.GoogleCamera'`).
@@ -123,13 +134,22 @@ export interface PickVideosOptions extends PickVideoOptions {
 }
 
 export interface RecordVideoOptions extends CommonPickerOptions {
-  /** Which camera to open. Default: `'back'`. */
+  /**
+   * Which camera to open. Default: `'back'`.
+   * Note: On Android, requesting `'front'` is a best-effort hint to the system/OEM camera app.
+   */
   camera?: CameraFacing;
-  /** Video recording quality preset. Default: `'high'`. */
+  /**
+   * Video recording quality preset. Default: `'high'`.
+   * Note: On Android, `'medium'` maps to `'high'` because `MediaStore.EXTRA_VIDEO_QUALITY` only supports low (`0`) and high (`1`).
+   */
   videoQuality?: VideoQuality;
   /** Maximum recording duration in seconds. `0` means no limit. */
   maxDuration?: number;
-  /** Save the recorded video to the device's public Photos library. Default: `false`. */
+  /**
+   * Save the recorded video to the device's public Photos library. Default: `false`.
+   * If saving to Photos fails, the promise rejects and the recorded asset is not returned.
+   */
   saveToPhotos?: boolean;
   /**
    * Remux non-MP4 videos to MP4 using hardware passthrough.
@@ -205,6 +225,7 @@ export interface ImageInfo {
   fileSize: number;
   orientation: number;
   hasExif: boolean;
+  /** UTC ISO-8601 timestamp parsed from EXIF metadata when present (always inspected regardless of `extra`). */
   timestamp?: string;
 }
 

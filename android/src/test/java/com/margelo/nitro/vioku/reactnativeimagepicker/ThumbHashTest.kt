@@ -26,6 +26,10 @@ class ThumbHashTest {
     // Header bit 23 = hasAlpha should be 0 for opaque image
     assertEquals(0, (hash1[2].toInt() and 0x80))
 
+    // Cross-platform golden vector (shared verbatim with iOS ImagePickerTests.swift)
+    val goldenHex = hash1.joinToString("") { String.format(java.util.Locale.US, "%02x", it) }
+    assertEquals("d5fb0305808888888868988f888888808880880888", goldenHex)
+
     // Transparent pixel flips hasAlpha header bit (bit 23) to 1
     val withAlpha = opaque.copyOf()
     withAlpha[3] = 0x80.toByte()
