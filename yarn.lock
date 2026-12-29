@@ -3775,19 +3775,19 @@ __metadata:
     eslint-plugin-prettier: "npm:^5.5.7"
     jest: "npm:^29.7.0"
     lefthook: "npm:^2.2.2"
-    nitrogen: "npm:^0.37.2"
+    nitrogen: "npm:0.37.2"
     prettier: "npm:^3.9.10"
     react: "npm:19.3.0"
     react-native: "npm:0.89.0"
     react-native-builder-bob: "npm:^0.44.2"
-    react-native-nitro-modules: "npm:^0.37.2"
+    react-native-nitro-modules: "npm:0.37.2"
     release-it: "npm:^21.1.1"
     turbo: "npm:^2.11.10"
     typescript: "npm:^6.0.3"
   peerDependencies:
-    react: "*"
-    react-native: "*"
-    react-native-nitro-modules: ^0.37.2
+    react: ">=18.0.0"
+    react-native: ">=0.75.0"
+    react-native-nitro-modules: 0.37.2
   dependenciesMeta:
     lefthook:
       built: true
@@ -8759,7 +8759,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nitrogen@npm:^0.37.2":
+"nitrogen@npm:0.37.2":
   version: 0.37.2
   resolution: "nitrogen@npm:0.37.2"
   dependencies:
@@ -9618,7 +9618,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-native-nitro-modules@npm:^0.37.2":
+"react-native-nitro-modules@npm:0.37.2, react-native-nitro-modules@npm:^0.37.2":
   version: 0.37.2
   resolution: "react-native-nitro-modules@npm:0.37.2"
   dependencies:

@@ -31,6 +31,9 @@ jobs:
       - name: Typecheck files
         run: yarn typecheck
 
+      - name: Typecheck example app
+        run: yarn typecheck:example
+
   test:
     runs-on: ubuntu-latest
 
@@ -57,8 +60,12 @@ jobs:
       - name: Build package
         run: yarn prepare
 
+      - name: Audit npm tarball contents
+        run: npm pack --dry-run
+
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     env:
       TURBO_CACHE_DIR: .turbo/android
@@ -101,7 +108,6 @@ jobs:
         run: |
           /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
 
-
       - name: Cache Gradle
         if: env.turbo_cache_hit != 1
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -113,14 +119,35 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Run Android unit tests
+        if: env.turbo_cache_hit != 1
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g"
+        run: |
+          cd example/android
+          ./gradlew :vioku_react-native-image-picker:testDebugUnitTest --no-daemon --console=plain
+
       - name: Build example for Android
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6g"
         run: |
           yarn turbo run build:android --cache-dir="${{ env.TURBO_CACHE_DIR }}"
 
+      - name: Verify 16KB ELF page-size alignment
+        if: env.turbo_cache_hit != 1
+        run: |
+          SO_PATH=$(find android/build -name "libvioku_reactnativeimagepicker.so" -path "*arm64-v8a*" | head -n 1)
+          if [[ -z "$SO_PATH" ]]; then
+            echo "Built arm64-v8a shared library not found"
+            exit 1
+          fi
+          echo "Inspecting $SO_PATH"
+          readelf -lW "$SO_PATH" | grep -E "LOAD|Align"
+          readelf -lW "$SO_PATH" | awk '/LOAD/ { found=1; if ($NF != "0x4000") { print "Unaligned LOAD segment: " $0; exit 1 } } END { if (!found) exit 1 }'
+
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    timeout-minutes: 35
 
     env:
       XCODE_VERSION: 26
@@ -160,14 +187,68 @@ jobs:
         with:
           xcode-version: ${{ env.XCODE_VERSION }}
 
+      - name: Debug RN CLI config
+        if: env.turbo_cache_hit != 1
+        run: |
+          cd example/ios
+          ls ../node_modules/@react-native-community/ || echo CLI_SCOPED_DIR_MISSING
+          node -e "process.argv=['','','config'];require('@react-native-community/cli').run()" || true
+
       - name: Install cocoapods
         if: env.turbo_cache_hit != 1
         run: |
-          cd example
-          bundle install
-          bundle exec pod install --project-directory=ios
+          pod --version
+          cd example/ios
+          pod install
+
+      - name: Run iOS XCTest suite
+        if: env.turbo_cache_hit != 1
+        run: |
+          SIM_INFO=$(xcrun simctl list devices available -j | node -e "
+            const d = JSON.parse(require('fs').readFileSync(0, 'utf8')).devices;
+            const iosKeys = Object.keys(d)
+              .filter((k) => k.includes('SimRuntime.iOS-'))
+              .sort((a, b) => {
+                const va = a.split('iOS-')[1].split('-').map(Number);
+                const vb = b.split('iOS-')[1].split('-').map(Number);
+                for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+                  if ((va[i] || 0) !== (vb[i] || 0)) return (va[i] || 0) - (vb[i] || 0);
+                }
+                return 0;
+              });
+            const latest = iosKeys[iosKeys.length - 1];
+            const list = (d[latest] || []).filter((x) => x.isAvailable && x.name.includes('iPhone'));
+            const chosen = list.find((x) => x.name === 'iPhone 16') || list[0];
+            if (chosen) console.log(chosen.udid + '|' + chosen.name + '|' + latest);
+          ")
+          SIM_UDID="${SIM_INFO%%|*}"
+          if [[ -z "$SIM_UDID" ]]; then
+            echo "No available iPhone simulator found"
+            exit 1
+          fi
+          echo "Selected simulator: $SIM_INFO"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcodebuild test \
+            -workspace example/ios/ViokuReactNativeImagePickerExample.xcworkspace \
+            -scheme ViokuReactNativeImagePicker \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build library for iOS arm64 device (unsigned)
+        if: env.turbo_cache_hit != 1
+        run: |
+          xcodebuild build \
+            -workspace example/ios/ViokuReactNativeImagePickerExample.xcworkspace \
+            -scheme ViokuReactNativeImagePicker \
+            -destination "generic/platform=iOS" \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
 
       - name: Build example for iOS
         run: |
           yarn turbo run build:ios --cache-dir="${{ env.TURBO_CACHE_DIR }}"
-

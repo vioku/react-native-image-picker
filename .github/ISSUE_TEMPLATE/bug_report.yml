@@ -1,67 +1,102 @@
-name: 🐛 Bug report
-description: Report a reproducible bug or regression in this library.
+name: Bug Report
+description: Report a reproducible bug or regression in @vioku/react-native-image-picker.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        # Bug report
-
-        👋 Hi!
-
-        **Please fill the following carefully before opening a new issue ❗**
-        *(Your issue may be closed if it doesn't provide the required pieces of information)*
+        Thanks for reporting an issue! Please provide accurate environment details so we can reproduce and fix it quickly.
   - type: checkboxes
+    id: checklist
     attributes:
-      label: Before submitting a new issue
-      description: Please perform simple checks first.
+      label: Pre-flight checklist
       options:
-        - label: I tested using the latest version of the library, as the bug might be already fixed.
+        - label: I tested on the latest version of `@vioku/react-native-image-picker`.
           required: true
-        - label: I tested using a [supported version](https://github.com/reactwg/react-native-releases/blob/main/docs/support.md) of react native.
+        - label: React Native New Architecture is enabled and `react-native-nitro-modules` is installed.
           required: true
-        - label: I checked for possible duplicate issues, with possible answers.
+        - label: I checked the [Troubleshooting guide](https://github.com/vioku/react-native-image-picker/blob/main/docs/troubleshooting.md) and existing issues for duplicates.
           required: true
   - type: textarea
     id: summary
     attributes:
       label: Bug summary
-      description: |
-        Provide a clear and concise description of what the bug is.
-        If needed, you can also provide other samples: error messages / stack traces, screenshots, gifs, etc.
+      description: Clear description of what happened vs. what you expected. Include error stack traces or logs if available.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Android (Physical Device)
+        - Android (Emulator)
+        - iOS (Physical Device)
+        - iOS (Simulator)
+    validations:
+      required: true
+  - type: dropdown
+    id: workflow
+    attributes:
+      label: Project workflow
+      options:
+        - Bare React Native
+        - Expo Development Build (`expo prebuild` / EAS)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: affected-api
+    attributes:
+      label: Affected API & Error Code (if any)
+      description: Which function or hook failed, and what `ImagePickerError.code` (if any) was thrown?
+      placeholder: "e.g. pickImage({ maxWidth: 1280, stripExif: true }) -> DECODE_FAILED"
     validations:
       required: true
   - type: input
     id: library-version
     attributes:
-      label: Library version
-      description: What version of the library are you using?
-      placeholder: "x.x.x"
+      label: "@vioku/react-native-image-picker version"
+      placeholder: "0.1.0"
     validations:
       required: true
-  - type: textarea
-    id: react-native-info
+  - type: input
+    id: nitro-version
     attributes:
-      label: Environment info
-      description: Run `react-native info` in your terminal and paste the results here.
-      render: shell
+      label: "react-native-nitro-modules version"
+      placeholder: "0.37.2"
+    validations:
+      required: true
+  - type: input
+    id: rn-version
+    attributes:
+      label: "React Native & OS version"
+      placeholder: "e.g. RN 0.89.0, iOS 18.2 / Android 15 (API 35)"
     validations:
       required: true
   - type: textarea
     id: steps-to-reproduce
     attributes:
-      label: Steps to reproduce
-      description: |
-        You must provide a clear list of steps and code to reproduce the problem.
+      label: Steps & minimal code to reproduce
+      description: Minimal code snippet and steps to trigger the issue.
       value: |
-        1. …
-        2. …
+        1. Call ...
+        2. Observe ...
     validations:
       required: true
+  - type: textarea
+    id: react-native-info
+    attributes:
+      label: Environment info (optional)
+      description: Output of `npx react-native info` (helpful for native build or linking issues).
+      render: shell
+    validations:
+      required: false
   - type: input
     id: reproducible-example
     attributes:
-      label: Reproducible example repository 
-      description: Please provide a link to a repository on GitHub with a reproducible example.
+      label: Reproducible example repository (optional)
+      description: Link to a minimal GitHub repository reproducing the issue, if available.
     validations:
-      required: true
+      required: false

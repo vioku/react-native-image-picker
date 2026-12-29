@@ -9,20 +9,25 @@ runs:
       with:
         node-version-file: .nvmrc
 
+    - name: Get Yarn cache directory
+      id: yarn-cache-dir
+      run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    # Cache Yarn's global zip cache only. Never cache node_modules or
+    # .yarn/install-state.gz: a restored install-state can make Yarn skip
+    # linking nested workspaces (e.g. example/node_modules), which then
+    # breaks Podfile autolinking (@react-native-community/cli not found).
     - name: Restore dependencies
       id: yarn-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          **/node_modules
-          .yarn/install-state.gz
-        key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}-${{ hashFiles('**/package.json', '!node_modules/**') }}
+        path: ${{ steps.yarn-cache-dir.outputs.dir }}
+        key: ${{ runner.os }}-yarn-v3-${{ hashFiles('yarn.lock') }}-${{ hashFiles('**/package.json', '!node_modules/**') }}
         restore-keys: |
-          ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
-          ${{ runner.os }}-yarn-
+          ${{ runner.os }}-yarn-v3-${{ hashFiles('yarn.lock') }}
 
     - name: Install dependencies
-      if: steps.yarn-cache.outputs.cache-hit != 'true'
       run: yarn install --immutable
       shell: bash
 
@@ -30,7 +35,5 @@ runs:
       if: steps.yarn-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          **/node_modules
-          .yarn/install-state.gz
+        path: ${{ steps.yarn-cache-dir.outputs.dir }}
         key: ${{ steps.yarn-cache.outputs.cache-primary-key }}

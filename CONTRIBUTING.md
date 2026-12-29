@@ -2,138 +2,122 @@
 
 Contributions are always welcome, no matter how large or small!
 
-We want this community to be friendly and respectful to each other. Please follow it in all your interactions with the project. Before contributing, please read the [code of conduct](./CODE_OF_CONDUCT.md).
+We want this community to be friendly and respectful to each other. Please read and follow our [Code of Conduct](./CODE_OF_CONDUCT.md) in all interactions with the project.
 
-## Development workflow
+## Development Workflow
 
-This project is a monorepo managed using [Yarn workspaces](https://yarnpkg.com/features/workspaces). It contains the following packages:
+This repository is a monorepo managed with [Yarn 4 workspaces](https://yarnpkg.com/features/workspaces):
 
-- The library package in the root directory.
-- An example app in the `example/` directory.
+- **Root directory**: `@vioku/react-native-image-picker` (TypeScript public API, Nitro spec, pure Kotlin Android implementation, pure Swift iOS implementation).
+- **`example/`**: React Native example app wired to the local library source.
 
-To get started with the project, make sure you have the correct version of [Node.js](https://nodejs.org/) installed. See the [`.nvmrc`](./.nvmrc) file for the version used in this project.
-
-Run `yarn` in the root directory to install the required dependencies for each package:
+Make sure you have the Node.js version specified in [`.nvmrc`](./.nvmrc) installed, then install dependencies from the root directory:
 
 ```sh
 yarn
 ```
 
-> Since the project relies on Yarn workspaces, you cannot use [`npm`](https://github.com/npm/cli) for development without manually migrating.
+> Because this workspace uses Yarn 4, use `yarn` (not `npm`) for local development.
 
-This project uses Nitro Modules. If you're not familiar with how Nitro works, make sure to check the [Nitro Modules Docs](https://nitro.margelo.com/).
+### Nitro Codegen (`nitrogen`)
 
-You need to run [Nitrogen](https://nitro.margelo.com/docs/nitrogen) to generate the boilerplate code required for this project. The example app will not build without this step.
+This library uses [Nitro Modules](https://nitro.margelo.com/) with a single `ImagePicker` HybridObject defined in [`src/native/ImagePicker.nitro.ts`](./src/native/ImagePicker.nitro.ts).
 
-Run **Nitrogen** in following cases:
+Generated `nitrogen/` files are gitignored and must be generated locally:
 
-- When you make changes to any `*.nitro.ts` files.
-- When running the project for the first time (since the generated files are not committed to the repository).
-
-To invoke **Nitrogen**, use the following command:
+- On first clone (before building Android or iOS).
+- Whenever you modify `src/native/ImagePicker.nitro.ts` or any shared enum exported from `src/types.ts`.
 
 ```sh
 yarn nitrogen
 ```
 
-The [example app](/example/) demonstrates usage of the library. You need to run it to test any changes you make.
+### Working on Native Code
 
-It is configured to use the local version of the library, so any changes you make to the library's source code will be reflected in the example app. Changes to the library's JavaScript code will be reflected in the example app without a rebuild, but native code changes will require a rebuild of the example app.
+- **iOS (Swift)**: Run `cd example/ios && bundle exec pod install`, then open `example/ios/ViokuReactNativeImagePickerExample.xcworkspace` in Xcode (`16.4+`). Find library sources under `Pods > Development Pods > ViokuReactNativeImagePicker`.
+- **Android (Kotlin)**: Open `example/android` in Android Studio. Find library sources under the `:vioku_react-native-image-picker` module.
 
-If you want to use Android Studio or Xcode to edit the native code, you can open the `example/android` or `example/ios` directories respectively in those editors. To edit the Objective-C or Swift files, open `example/ios/ViokuReactNativeImagePickerExample.xcworkspace` in Xcode and find the source files at `Pods > Development Pods > @vioku/react-native-image-picker`.
+JavaScript/TypeScript changes reflect immediately in the example app via Metro. Native Swift/Kotlin/C++ changes require rebuilding the example app.
 
-To edit the Java or Kotlin files, open `example/android` in Android studio and find the source files at `vioku-react-native-image-picker` under `Android`.
-
-You can use various commands from the root directory to work with the project.
-
-To start the packager:
+### Running the Example App
 
 ```sh
+# Start Metro bundler
 yarn example start
-```
 
-To run the example app on Android:
-
-```sh
+# Run on Android
 yarn example android
-```
 
-To run the example app on iOS:
-
-```sh
+# Run on iOS
 yarn example ios
 ```
 
-Make sure your code passes TypeScript:
+### Verification & Testing
+
+Run the full verification suite before opening a pull request:
 
 ```sh
+# TypeScript checks (library + example app)
 yarn typecheck
-```
+yarn typecheck:example
 
-To check for linting errors, run the following:
-
-```sh
+# Lint & formatting
 yarn lint
-```
-
-To fix formatting errors, run the following:
-
-```sh
 yarn lint --fix
+
+# Jest unit tests (with coverage)
+yarn test --coverage
+
+# Build JS/types & verify Nitrogen codegen
+yarn prepare
 ```
 
-Remember to add tests for your change if possible. Run the unit tests by:
+#### Native Unit Tests
 
-```sh
-yarn test
-```
+- **Android (JVM unit tests)**:
+  ```sh
+  cd example/android
+  ./gradlew :vioku_react-native-image-picker:testDebugUnitTest --no-daemon
+  ```
+- **iOS (`XCTest` on Simulator)**:
+  ```sh
+  xcodebuild test \
+    -workspace example/ios/ViokuReactNativeImagePickerExample.xcworkspace \
+    -scheme ViokuReactNativeImagePicker \
+    -destination "platform=iOS Simulator,name=iPhone 17 Pro"
+  ```
 
+## Commit Message Convention
 
-### Commit message convention
+We follow [Conventional Commits](https://www.conventionalcommits.org/en) (enforced automatically via `lefthook` + `commitlint`):
 
-We follow the [conventional commits specification](https://www.conventionalcommits.org/en) for our commit messages:
+- `feat`: new user-facing feature (e.g. `feat(ios): support HDR video remuxing`)
+- `fix`: bug fix (e.g. `fix(android): map resized HEIC output to JPEG`)
+- `refactor`: internal refactoring with no behavioral change
+- `docs`: documentation updates
+- `test`: adding or updating tests
+- `chore`: tooling, CI, or dependency maintenance
 
-- `fix`: bug fixes, e.g. fix crash due to deprecated method.
-- `feat`: new features, e.g. add new method to the module.
-- `refactor`: code refactor, e.g. migrate from class components to hooks.
-- `docs`: changes into documentation, e.g. add usage example for the module.
-- `test`: adding or updating tests, e.g. add integration tests using detox.
-- `chore`: tooling changes, e.g. change CI config.
+## Scripts Reference
 
-Our pre-commit hooks verify that your commit message matches this format when committing.
+| Script | Purpose |
+| --- | --- |
+| `yarn` | Install workspace dependencies |
+| `yarn nitrogen` | Regenerate Nitro C++/Swift/Kotlin bindings |
+| `yarn typecheck` | Type-check library TypeScript source |
+| `yarn typecheck:example` | Type-check `example/` app against local library source |
+| `yarn lint` | Run ESLint + Prettier checks across the repo |
+| `yarn test` | Run Jest unit test suites |
+| `yarn prepare` | Build `lib/` and regenerate `nitrogen/` via `bob build` |
+| `yarn example start` | Start Metro for the example app |
+| `yarn example android` | Build and run the example app on Android |
+| `yarn example ios` | Build and run the example app on iOS |
+| `yarn release` | Bump version, build, tag, and publish via `release-it` |
 
+## Sending a Pull Request
 
-### Publishing to npm
-
-We use [release-it](https://github.com/release-it/release-it) to make it easier to publish new versions. It handles common tasks like bumping version based on semver, creating tags and releases etc.
-
-To publish new versions, run the following:
-
-```sh
-yarn release
-```
-
-
-### Scripts
-
-The `package.json` file contains various scripts for common tasks:
-
-- `yarn`: setup project by installing dependencies.
-- `yarn typecheck`: type-check files with TypeScript.
-- `yarn lint`: lint files with [ESLint](https://eslint.org/).
-- `yarn test`: run unit tests with [Jest](https://jestjs.io/).
-- `yarn example start`: start the Metro server for the example app.
-- `yarn example android`: run the example app on Android.
-- `yarn example ios`: run the example app on iOS.
-
-### Sending a pull request
-
-> **Working on your first pull request?** You can learn how from this _free_ series: [How to Contribute to an Open Source Project on GitHub](https://app.egghead.io/playlists/how-to-contribute-to-an-open-source-project-on-github).
-
-When you're sending a pull request:
-
-- Prefer small pull requests focused on one change.
-- Verify that linters and tests are passing.
-- Review the documentation to make sure it looks good.
-- Follow the pull request template when opening a pull request.
-- For pull requests that change the API or implementation, discuss with maintainers first by opening an issue.
+- Keep pull requests focused on a single concern.
+- For public API changes or new platform options, open an issue first to align on the contract before implementing.
+- Update relevant guides in [`docs/`](./docs/README.md) and JSDoc comments when behavior changes.
+- Verify that TypeScript, lint, Jest, and applicable native tests pass.
+- Complete the [Pull Request Template](./.github/PULL_REQUEST_TEMPLATE.md) when opening your PR.

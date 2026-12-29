@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Feature Request 💡
-    url: https://github.com/vioku/react-native-image-picker/discussions/new?category=ideas
-    about: If you have a feature request, please create a new discussion on GitHub.
-  - name: Discussions on GitHub 💬
+  - name: Documentation & Troubleshooting
+    url: https://github.com/vioku/react-native-image-picker/blob/main/docs/troubleshooting.md
+    about: Check setup guides, API reference, and solutions to common errors like LINKING_ERROR or PICKER_BUSY.
+  - name: Discussions & Q&A
     url: https://github.com/vioku/react-native-image-picker/discussions
-    about: If this library works as promised but you need help, please ask questions there.
+    about: Ask usage questions or share ideas with the community.
