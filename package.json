@@ -1,6 +1,6 @@
 {
   "name": "@vioku/react-native-image-picker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React Native media & image picker for Android & iOS powered by Nitro Modules — photo/video picking, camera capture, native image processing, EXIF stripping & ThumbHash.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
