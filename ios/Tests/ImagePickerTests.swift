@@ -189,6 +189,100 @@ final class ImagePickerTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(removed, 2)
   }
 
+  func testPngWithStripExifSucceedsForJpegHeicAndPngSources() throws {
+    let jpegURL = try createTestJpeg(width: 120, height: 80, orientation: 6, includeGps: true)
+    let heicURL = try createTestHeic(width: 100, height: 80, includeGps: true)
+    let pngAlphaURL = try createTestPng(width: 90, height: 60, hasAlpha: true)
+    let pngOpaqueURL = try createTestPng(width: 90, height: 60, hasAlpha: false)
+
+    let sources: [(String, URL, Int, Int)] = [
+      ("jpeg", jpegURL, 80, 120),
+      ("heic", heicURL, 100, 80),
+      ("png-alpha", pngAlphaURL, 90, 60),
+      ("png-opaque", pngOpaqueURL, 90, 60),
+    ]
+
+    let config = ImageProcessConfig(
+      maxWidth: 0,
+      maxHeight: 0,
+      quality: nil,
+      formatName: "png",
+      stripExif: true,
+      base64: false,
+      bytes: false,
+      thumbHash: false,
+      sha256: false,
+      preserveHeic: false
+    )
+
+    for (label, sourceURL, expectedW, expectedH) in sources {
+      let result = try ImageProcessor.process(at: sourceURL, config: config)
+      XCTAssertEqual(result.mimeType, "image/png", "mimeType failed for \(label)")
+      XCTAssertGreaterThan(result.fileSize, 0, "fileSize failed for \(label)")
+      XCTAssertEqual(result.width, expectedW, "width failed for \(label)")
+      XCTAssertEqual(result.height, expectedH, "height failed for \(label)")
+
+      let outURL = try XCTUnwrap(URL(string: result.uri))
+      let inspected = try ImageProcessor.inspect(at: outURL)
+      XCTAssertEqual(inspected.formatName, "png", "format failed for \(label)")
+      XCTAssertFalse(inspected.hasExif, "hasExif should be false for \(label)")
+      XCTAssertNil(inspected.timestamp, "timestamp should be nil for \(label)")
+      XCTAssertEqual(inspected.orientation, 1, "orientation should be 1 for \(label)")
+    }
+  }
+
+  func testAllOutputFormatsMatrixWithAlphaAndStripExif() throws {
+    let alphaPngURL = try createTestPng(width: 80, height: 60, hasAlpha: true)
+    let opaqueJpegURL = try createTestJpeg(width: 80, height: 60, orientation: 1, includeGps: true)
+
+    let cases: [(String, URL)] = [
+      ("alpha-png", alphaPngURL),
+      ("opaque-jpeg", opaqueJpegURL),
+    ]
+    let formats: [(String, String)] = [
+      ("png", "image/png"),
+      ("jpeg", "image/jpeg"),
+      ("heic", "image/heic"),
+    ]
+
+    for (sourceLabel, sourceURL) in cases {
+      for (formatName, expectedMime) in formats {
+        for stripExif in [false, true] {
+          let config = ImageProcessConfig(
+            maxWidth: 64,
+            maxHeight: 0,
+            quality: 0.85,
+            formatName: formatName,
+            stripExif: stripExif,
+            base64: false,
+            bytes: false,
+            thumbHash: false,
+            sha256: false,
+            preserveHeic: false
+          )
+          let out = try ImageProcessor.process(at: sourceURL, config: config)
+          XCTAssertEqual(
+            out.mimeType,
+            expectedMime,
+            "mime mismatch for \(sourceLabel) -> \(formatName) (stripExif=\(stripExif))"
+          )
+          XCTAssertGreaterThan(out.fileSize, 0)
+          XCTAssertEqual(out.width, 64)
+          XCTAssertEqual(out.height, 48)
+
+          if stripExif {
+            let outURL = try XCTUnwrap(URL(string: out.uri))
+            let info = try ImageProcessor.inspect(at: outURL)
+            XCTAssertFalse(
+              info.hasExif,
+              "EXIF leaked for \(sourceLabel) -> \(formatName)"
+            )
+          }
+        }
+      }
+    }
+  }
+
   func testWebpOutputRejectedCleanlyOnIOS() throws {
     let inputURL = try createTestJpeg(width: 40, height: 40, orientation: 1, includeGps: false)
     let config = ImageProcessConfig(
@@ -273,6 +367,78 @@ final class ImagePickerTests: XCTestCase {
     }
 
     CGImageDestinationAddImage(dest, cgImage, props as CFDictionary)
+    XCTAssertTrue(CGImageDestinationFinalize(dest))
+    return url
+  }
+
+  private func createTestHeic(width: Int, height: Int, includeGps: Bool) throws -> URL {
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+    guard let ctx = CGContext(
+      data: nil,
+      width: width,
+      height: height,
+      bitsPerComponent: 8,
+      bytesPerRow: width * 4,
+      space: colorSpace,
+      bitmapInfo: bitmapInfo
+    ) else {
+      throw XCTSkip("Could not create CGContext")
+    }
+    ctx.setFillColor(red: 0.7, green: 0.3, blue: 0.2, alpha: 1.0)
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let cgImage = try XCTUnwrap(ctx.makeImage())
+
+    let url = MediaFileHelper.createTempFileURL(extension: "heic")
+    let dest = try XCTUnwrap(
+      CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil)
+    )
+
+    var props: [CFString: Any] = [
+      kCGImagePropertyOrientation: 1,
+      kCGImageDestinationLossyCompressionQuality: 0.9,
+      kCGImagePropertyExifDictionary: [
+        kCGImagePropertyExifDateTimeOriginal: "2026:12:29 10:15:30",
+      ],
+    ]
+    if includeGps {
+      props[kCGImagePropertyGPSDictionary] = [
+        kCGImagePropertyGPSLatitude: 6.2088,
+        kCGImagePropertyGPSLatitudeRef: "S",
+        kCGImagePropertyGPSLongitude: 106.8456,
+        kCGImagePropertyGPSLongitudeRef: "E",
+      ]
+    }
+
+    CGImageDestinationAddImage(dest, cgImage, props as CFDictionary)
+    XCTAssertTrue(CGImageDestinationFinalize(dest))
+    return url
+  }
+
+  private func createTestPng(width: Int, height: Int, hasAlpha: Bool) throws -> URL {
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let alphaInfo: CGImageAlphaInfo = hasAlpha ? .premultipliedLast : .noneSkipLast
+    let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | alphaInfo.rawValue
+    guard let ctx = CGContext(
+      data: nil,
+      width: width,
+      height: height,
+      bitsPerComponent: 8,
+      bytesPerRow: width * 4,
+      space: colorSpace,
+      bitmapInfo: bitmapInfo
+    ) else {
+      throw XCTSkip("Could not create CGContext")
+    }
+    ctx.setFillColor(red: 0.1, green: 0.8, blue: 0.4, alpha: hasAlpha ? 0.5 : 1.0)
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let cgImage = try XCTUnwrap(ctx.makeImage())
+
+    let url = MediaFileHelper.createTempFileURL(extension: "png")
+    let dest = try XCTUnwrap(
+      CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+    )
+    CGImageDestinationAddImage(dest, cgImage, nil)
     XCTAssertTrue(CGImageDestinationFinalize(dest))
     return url
   }

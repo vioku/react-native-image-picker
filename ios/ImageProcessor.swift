@@ -76,7 +76,14 @@ enum ImageProcessor {
       ?? (tiffDict?[kCGImagePropertyTIFFDateTime] as? String)
     let timestamp = ImageMath.parseExifTimestampToIsoUtc(rawDate)
 
-    let hasExif = (exifDict != nil && !(exifDict?.isEmpty ?? true))
+    let syntheticExifKeys: Set<CFString> = [
+      kCGImagePropertyExifPixelXDimension,
+      kCGImagePropertyExifPixelYDimension,
+      kCGImagePropertyExifColorSpace,
+    ]
+    let hasRealExifTags = exifDict?.keys.contains(where: { !syntheticExifKeys.contains($0) }) ?? false
+
+    let hasExif = hasRealExifTags
       || (gpsDict != nil && !(gpsDict?.isEmpty ?? true))
       || (tiffDict?[kCGImagePropertyTIFFMake] != nil)
       || (tiffDict?[kCGImagePropertyTIFFModel] != nil)
@@ -257,8 +264,7 @@ enum ImageProcessor {
         decoded,
         to: outURL,
         format: targetFormat,
-        quality: quality,
-        stripExif: config.stripExif
+        quality: quality
       )
 
       finalURL = outURL
@@ -410,13 +416,14 @@ enum ImageProcessor {
     }
 
     let emptyMetadata = CGImageMetadataCreateMutable()
+    let nullValue = NSNull()
     let copyOptions: [CFString: Any] = [
       kCGImageDestinationMetadata: emptyMetadata,
       kCGImageDestinationMergeMetadata: false,
-      kCGImagePropertyExifDictionary: kCFNull,
-      kCGImagePropertyGPSDictionary: kCFNull,
-      kCGImagePropertyTIFFDictionary: kCFNull,
-      kCGImagePropertyIPTCDictionary: kCFNull,
+      kCGImagePropertyExifDictionary: nullValue,
+      kCGImagePropertyGPSDictionary: nullValue,
+      kCGImagePropertyTIFFDictionary: nullValue,
+      kCGImagePropertyIPTCDictionary: nullValue,
     ]
 
     var cfError: Unmanaged<CFError>?
@@ -429,28 +436,23 @@ enum ImageProcessor {
     _ image: CGImage,
     to url: URL,
     format: DetectedImageFormat,
-    quality: Double,
-    stripExif: Bool
+    quality: Double
   ) throws {
     let utType = ImageMath.utType(for: format)
     guard let dest = CGImageDestinationCreateWithURL(url as CFURL, utType.identifier as CFString, 1, nil) else {
       throw pickerError(ErrorCodes.ENCODE_FAILED, "Unable to create CGImageDestination for \(utType.identifier).")
     }
 
-    var props: [CFString: Any] = [
-      kCGImagePropertyOrientation: 1,
-    ]
+    // Decoded CGImage carries raw upright pixels with no EXIF/GPS/TIFF/IPTC metadata.
+    // Do NOT pass kCFNull/NSNull dictionaries to CGImageDestinationAddImage: Apple's PNG/HEIC
+    // encoders reject null metadata dictionaries (those are only valid for CGImageDestinationCopyImageSource).
+    var props: [CFString: Any] = [:]
     if format == .jpeg || format == .heic {
+      props[kCGImagePropertyOrientation] = 1
       props[kCGImageDestinationLossyCompressionQuality] = quality
     }
-    if stripExif {
-      props[kCGImagePropertyExifDictionary] = kCFNull
-      props[kCGImagePropertyGPSDictionary] = kCFNull
-      props[kCGImagePropertyTIFFDictionary] = kCFNull
-      props[kCGImagePropertyIPTCDictionary] = kCFNull
-    }
 
-    CGImageDestinationAddImage(dest, image, props as CFDictionary)
+    CGImageDestinationAddImage(dest, image, props.isEmpty ? nil : (props as CFDictionary))
     guard CGImageDestinationFinalize(dest) else {
       try? FileManager.default.removeItem(at: url)
       throw pickerError(ErrorCodes.ENCODE_FAILED, "Failed to finalize encoded image.")
